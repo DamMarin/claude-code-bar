@@ -34,23 +34,34 @@ const THEME_INFO = {
 const SEGMENT_INFO = {
   model: ["Model", "Opus 4.6", "Shows which model the session is running."],
   effort: ["Effort", "high", "The reasoning effort level the session runs at, as Claude Code reports it (low to max)."],
-  context: ["Context", "30%", "How full the context window is, colored by level."],
+  fast: ["Fast mode", "⚡ fast", "Appears only while fast mode is on."],
+  thinking: ["Thinking", "💭 thinking", "Appears only while extended thinking is on for the session."],
+  context: ["Context", "30%", "How full the context is, colored by level. The percentage counts toward auto-compact, like /context."],
+  cache: ["Prompt cache", "until 14:30", "When the prompt cache goes cold. After that, the next message re-sends the whole conversation at full price."],
   duration: ["Duration", "2m14s", "How long this session has been running."],
+  api: ["API time", "48s", "How long this session has waited for API responses."],
   dir: ["Directory", "my-project", "The folder Claude Code runs in. Hide it if you share screenshots."],
   git: ["Git branch", "main* ⇡2", "Current branch, with * when there are uncommitted changes and ⇡⇣ for commits ahead of or behind its upstream."],
+  worktree: ["Worktree", "my-feature", "The git worktree the session runs in, when it runs in one."],
+  pr: ["Pull request", "#8 approved", "The open pull or merge request of the branch with its review state, as a link in terminals that support them."],
   cost: ["Cost", "$0.42", "Estimated session cost at API list prices, as Claude Code computes it. Not what a subscription bills."],
   lines: ["Lines changed", "+156 −23", "Lines of code added and removed in this session."],
+  session: ["Session name", "fix-login", "The session's name, from /rename or the title Claude Code gives it."],
+  agent: ["Agent", "reviewer", "The agent the session runs as, when started with --agent."],
+  style: ["Output style", "explanatory", "The output style, when it is not the default one."],
+  vim: ["Vim mode", "NORMAL", "The current vim mode, when vim mode is on."],
   update: ["Update notice", "↑ new version", "Appears only when a newer claude-code-bar is published."],
   "5h": ["5-hour", "34%", "Usage of the 5-hour rate limit window."],
   "7d": ["7-day", "63%", "Usage of the weekly limit."],
   sonnet: ["Sonnet 7-day", "88%", "Weekly limit for Sonnet models."],
   extra: ["Extra usage", "€15.60 / €85", "Extra usage spent this month, against your monthly limit."],
+  spend: ["Spend limit", "$314.12 / $500", "Your spend limit behind a Claude apps gateway. Appears only when the gateway sets one."],
 };
 
 const PRESETS = [
   ["default", "Default", [...OPT_IN]],
   ["full", "Full", []],
-  ["minimal", "Minimal", ["duration", "dir", ...OPT_IN, "update", "sonnet", "extra"]],
+  ["minimal", "Minimal", ["duration", "dir", ...OPT_IN, "update", "sonnet", "extra", "spend"]],
   ["limits", "Limits only", [...FIRST_LINE]],
 ];
 
@@ -71,13 +82,33 @@ export function sampleStatus(now = Date.now()) {
     costUsd: 0.42,
     lines: { added: 156, removed: 23 },
     update: "9.9.9",
+    fast: true,
+    thinking: true,
+    cache: { warm: true, expiresAt: at(42) },
+    apiDurationMs: 48000,
+    worktree: "my-feature",
+    session: "fix-login",
+    agent: "reviewer",
+    style: "explanatory",
+    vim: "NORMAL",
+    pr: { number: 8, url: null, reviewState: "approved", kind: null },
     limits: {
       fiveHour: { percentage: 34, resetsAt: at(130) },
       sevenDay: { percentage: 63, resetsAt: at(3 * 1440 + 240) },
       sevenDaySonnet: { percentage: 88, resetsAt: at(5 * 1440 + 60) },
       extraUsage: { percentage: 18.35, usedCredits: 1560, monthlyLimit: 8500, currency: "EUR" },
+      spendLimit: { percentage: 62.8, resetsAt: at(12 * 1440), usedCredits: 31412, monthlyLimit: 50000, currency: "USD" },
     },
   };
+}
+
+const MENU_CHROME = 3;
+const VISIBLE_ROWS_MIN = 3;
+
+function visibleRows(all, focused, room) {
+  if (all.length <= room || room < VISIBLE_ROWS_MIN) return { start: 0, shown: all, above: 0, below: 0 };
+  const start = Math.max(0, Math.min(all.length - room, all.indexOf(focused) - Math.floor(room / 2)));
+  return { start, shown: all.slice(start, start + room), above: start, below: all.length - start - room };
 }
 
 function presetOf(o) {
@@ -267,8 +298,8 @@ export function createMenu(initial, { version = "", sample = sampleStatus(), col
   const color = (name, text) => (useColor ? paint({ color: name }, text) : text);
   const ui = { saved: cloneOptions(initial), draft: cloneOptions(initial), tab: 0, focus: [0, 0, 0, 0], moving: null, confirm: false, fullPreview: false };
 
-  function focusedRow() {
-    const focusable = rowsFor(ui.tab, ui.draft).filter((r) => r.type !== "header");
+  function focusedRow(rows = rowsFor(ui.tab, ui.draft)) {
+    const focusable = rows.filter((r) => r.type !== "header");
     ui.focus[ui.tab] = Math.min(ui.focus[ui.tab], focusable.length - 1);
     return { focusable, index: ui.focus[ui.tab], row: focusable[ui.focus[ui.tab]] };
   }
@@ -328,7 +359,7 @@ export function createMenu(initial, { version = "", sample = sampleStatus(), col
     const width = Math.min(columns, 96);
     const o = ui.draft;
     const all = rowsFor(ui.tab, o);
-    const { row: focused } = focusedRow();
+    const { row: focused } = focusedRow(all);
     const changes = countChanges(o, ui.saved);
 
     const right = changes ? `${color("yellow", "●")} ${plural(changes)} ` : `${dim("no changes")} `;
@@ -340,12 +371,13 @@ export function createMenu(initial, { version = "", sample = sampleStatus(), col
     const [logoTop, logoBottom] = bannerLines(useColor ? "color" : "bold");
     const bannerHeader = [logoTop, pad(`${logoBottom}  ${dim(version)}`, width - visibleLength(right)) + right, ""];
 
-    const menu = [
+    const menuLines = (list) => [
       `  ${tabs}`,
       dim("─".repeat(width)),
-      ...all.map((row) => rowLine(row, row === focused)),
+      ...list,
       "",
     ];
+    const menu = menuLines(all.map((row) => rowLine(row, row === focused)));
 
     // Hovering a theme previews it before it is chosen
     const shown = focused.type === "theme" && focused.id !== o.theme ? cloneOptions(o) : o;
@@ -353,8 +385,8 @@ export function createMenu(initial, { version = "", sample = sampleStatus(), col
     const mark = focused.type === "segment" ? [focused.key]
       : focused.type === "theme" ? ["levels", "accent"]
       : focused.mark;
-    const { head, rows: limitRows } = renderStatus(sample, shown, { mark });
-    const lines = [head, ...limitRows].filter((l) => l !== null);
+    const { head, rows: limitRows } = renderStatus(sample, shown, { mark, columns: width - 3 });
+    const lines = [...(head === null ? [] : head.split("\n")), ...limitRows];
     let preview = (lines.length ? lines : [dim("(nothing to show)")]).map((l) => `${color("cyan", " ┃")} ${l}`);
 
     const description = ui.confirm ? "" : focused.disabled ? color("yellow", describe(focused, o)) : describe(focused, o);
@@ -366,7 +398,12 @@ export function createMenu(initial, { version = "", sample = sampleStatus(), col
     if (header.length + body > rows && !ui.fullPreview && preview.length > 1) {
       preview = [preview[0], dim(`   … ${preview.length - 1} more lines, press p to show them`)];
     }
-    return [...header, ...menu, ...preview, ...footer];
+    const room = rows - header.length - MENU_CHROME - preview.length - footer.length;
+    const { shown: visible, above, below } = visibleRows(all, focused, room);
+    const list = visible.map((row) => rowLine(row, row === focused));
+    if (above > 0) list[0] = dim(`   ↑ ${above} more`);
+    if (below > 0) list[list.length - 1] = dim(`   ↓ ${below} more`);
+    return [...header, ...menuLines(list), ...preview, ...footer];
   }
 
   function onKey(key, shift = false) {

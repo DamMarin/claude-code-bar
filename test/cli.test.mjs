@@ -29,6 +29,7 @@ function makeHome(t) {
 function run(home, args, input = "", extraEnv = {}) {
   const env = { ...process.env, HOME: home, USERPROFILE: home };
   delete env.CLAUDE_CODE_OAUTH_TOKEN;
+  delete env.COLUMNS;
   Object.assign(env, extraEnv);
   return spawnSync(process.execPath, [BIN, ...args], { input, env, encoding: "utf8", timeout: 10_000 });
 }
@@ -457,7 +458,7 @@ const restored = (screen) => screen.includes(ENTER_SCREEN) && screen.lastIndexOf
 
 test("--config saves the options chosen in the menu", (t) => {
   const home = makeHome(t);
-  const result = runConfig(home, [DOWN, DOWN, DOWN, DOWN, DOWN, " ", "\r"]);
+  const result = runConfig(home, [...Array(9).fill(DOWN), " ", "\r"]);
   assert.equal(result.status, 0);
   assert.match(result.stdout, /✅ Saved to ~\/\.claude\/settings\.json\n\n {3}claude-code-bar --hide=dir\n/);
   assert.match(result.stderr, /Directory/); // the menu was drawn
@@ -631,4 +632,77 @@ test("render shows the effort level when added, without control characters", (t)
   assert.equal(run(home, flags, JSON.stringify({ effort: { level: "max" } })).stdout, "🎚️ max\n");
   assert.equal(run(home, flags, JSON.stringify({ effort: { level: "hi\x1b[31mgh" } })).stdout, "🎚️ high\n");
   assert.equal(run(home, flags, JSON.stringify({ effort: { level: 3 } })).stdout, "");
+});
+
+const NO_LIMITS = "5h,7d,sonnet,extra";
+const SESSION = {
+  model: { display_name: "Opus" },
+  workspace: { current_dir: "/tmp/demo", git_worktree: "linked" },
+  session_name: "fix-login",
+  fast_mode: true,
+  thinking: { enabled: true },
+  output_style: { name: "explanatory" },
+  vim: { mode: "NORMAL" },
+  agent: { name: "reviewer" },
+  worktree: { name: "my-feature" },
+  cost: { total_duration_ms: 134000, total_api_duration_ms: 48000 },
+  context_window: { used_percentage: 85, total_input_tokens: 120000, context_window_size: 200000 },
+  pr: { number: 8, url: "https://github.com/acme/demo/pull/8", review_state: "approved" },
+  prompt_cache: { warm: false, caching_observed: true, expires_at: null },
+  rate_limits: { spend_limit: { used_percentage: 62.8, resets_at: 1_740_787_200, used_usd: 314.12, limit_usd: 500, period: "monthly" } },
+};
+
+test("render reads the newer session fields Claude Code sends", (t) => {
+  const home = makeHome(t);
+  const flags = [
+    `--hide=model,context,duration,dir,git,update,${NO_LIMITS}`, "--no-color",
+    "--add=fast,thinking,cache,api,worktree,pr,session,agent,style,vim",
+  ];
+  assert.equal(
+    run(home, flags, JSON.stringify(SESSION)).stdout,
+    "⚡ fast │ 💭 thinking │ 💾 cold │ 📡 48s │ 🌳 my-feature │ 🔀 #8 approved │ 💬 fix-login │ 🎭 reviewer │ 🎨 explanatory │ NORMAL\n"
+      + "💳 Spend  ▓▓▓▓▓▓░░░░ 63%  $314.12 / $500\n",
+  );
+  const bare = { ...SESSION, worktree: undefined, fast_mode: false, thinking: { enabled: false }, output_style: { name: "default" }, vim: undefined, agent: undefined, pr: undefined, prompt_cache: undefined, session_name: undefined, rate_limits: undefined };
+  assert.equal(run(home, flags, JSON.stringify(bare)).stdout, "📡 48s │ 🌳 linked\n");
+});
+
+test("render never passes control characters or a bad link from the new fields to the terminal", (t) => {
+  const home = makeHome(t);
+  const flags = [`--hide=model,context,duration,dir,git,update,spend,${NO_LIMITS}`, "--add=pr,session,agent"];
+  const hostile = {
+    session_name: "na\x1b]0;title\x07me",
+    agent: { name: "re\x1b[31mviewer" },
+    pr: { number: 8, url: "https://example.com/\x1b]8;;evil\x07", review_state: "approved\x1b[0m" },
+  };
+  assert.equal(run(home, flags, JSON.stringify(hostile)).stdout, "🔀 #8 │ 💬 name │ 🎭 reviewer\n");
+  for (const url of ["javascript:alert(1)", "file:///etc/passwd", "https://exa mple.com", 42]) {
+    assert.equal(run(home, flags, JSON.stringify({ pr: { number: 8, url } })).stdout, "🔀 #8\n");
+  }
+  assert.equal(run(home, flags, JSON.stringify({ pr: { number: "x", url: "https://example.com" } })).stdout, "");
+  assert.equal(
+    run(home, flags, JSON.stringify({ pr: { number: 8, url: "https://gitlab.com/acme/demo/-/merge_requests/8", kind: "mr" } })).stdout,
+    "\x1b]8;;https://gitlab.com/acme/demo/-/merge_requests/8\x1b\\🔀 !8\x1b]8;;\x1b\\\n",
+  );
+});
+
+test("render fits the bar to the width Claude Code gives in COLUMNS", (t) => {
+  const home = makeHome(t);
+  const flags = [`--hide=update,git,spend,${NO_LIMITS}`, "--no-color", "--add=session,agent"];
+  const wide = run(home, flags, JSON.stringify(SESSION)).stdout;
+  assert.equal(wide, "🤖 Opus │ 🧠 85% │ ⏱️ 2m14s │ demo │ 💬 fix-login │ 🎭 reviewer\n");
+  assert.equal(run(home, flags, JSON.stringify(SESSION), { COLUMNS: "200" }).stdout, wide);
+  assert.equal(
+    run(home, flags, JSON.stringify(SESSION), { COLUMNS: "44" }).stdout,
+    "🤖 Opus │ 🧠 85% │ ⏱️ 2m14s │ demo\n💬 fix-login │ 🎭 reviewer\n",
+  );
+  for (const junk of ["", "wide", "3", "-80"]) assert.equal(run(home, flags, JSON.stringify(SESSION), { COLUMNS: junk }).stdout, wide);
+});
+
+test("render counts context tokens against the whole window, and the percentage as Claude Code reports it", (t) => {
+  const home = makeHome(t);
+  const flags = [`--hide=model,duration,dir,git,update,spend,${NO_LIMITS}`, "--no-color"];
+  assert.equal(run(home, flags, JSON.stringify(SESSION)).stdout, "🧠 85%\n");
+  assert.equal(run(home, [...flags, "--context=both"], JSON.stringify(SESSION)).stdout, "🧠 60% (120k/200k)\n");
+  assert.equal(run(home, [...flags, "--context=tokens"], JSON.stringify(SESSION)).stdout, "🧠 120k/200k\n");
 });

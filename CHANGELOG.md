@@ -9,6 +9,20 @@ so every release needs one.
 
 ## [Unreleased]
 
+### Added
+- A `pr` segment (`--add=pr`) shows the open pull request or GitLab merge request of the branch with its review state, e.g. `🔀 #8 approved`. It is a clickable link in terminals that support them.
+- A `cache` segment (`--add=cache`) shows when the prompt cache goes cold (`💾 until 14:30`, or `💾 4m left` with `--reset=countdown`) and `💾 cold` once it has, when the next message re-sends the conversation at full price.
+- More opt-in segments from what Claude Code reports about the session: `fast` (fast mode), `thinking`, `api` (time spent waiting for the API), `worktree`, `session` (the session name), `agent`, `style` (the output style) and `vim` (the vim mode). Each appears only when there is something to show.
+- A `spend` row for the spend limit of a Claude apps gateway, with the amounts when the gateway sends them: `💳 Spend  ▓▓▓▓▓▓░░░░ 63%  $314.12 / $500`. It appears only behind a gateway that sets one and can be hidden with `--hide=spend`.
+- The bar fits the terminal: with the width Claude Code passes in `COLUMNS`, a first line that is too long wraps between segments, and limit rows get a shorter bar and then drop their reset time, instead of being cut off with `…`.
+- The `--config` list scrolls when it is taller than the terminal, and its preview wraps to the menu width.
+
+### Changed
+- `--context=both` and `--context=tokens` count against the whole context window, so the percentage always matches the tokens next to it (`23% (46k/200k)`). Since Claude Code 2.1.336 the percentage it reports counts toward the auto-compact window, like `/context`; `--context=percent` still shows that number.
+
+### Fixed
+- `--config` never drew the `▌` marker on the focused row.
+
 ## [1.3.0] - 2026-11-10
 
 ### Added

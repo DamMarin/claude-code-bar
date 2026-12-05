@@ -58,3 +58,41 @@ export function parseRateLimit(obj) {
   const ts = safeNumber(obj.resets_at, 0, 0);
   return { percentage: pct, resetsAt: ts > 0 ? new Date(ts * 1000) : null };
 }
+
+export function parseSpendLimit(obj) {
+  if (!obj || typeof obj !== "object") return null;
+  const pct = safeNumber(obj.used_percentage, null, 0);
+  if (pct === null) return null;
+  const ts = safeNumber(obj.resets_at, 0, 0);
+  const used = safeNumber(obj.used_usd, null, 0);
+  const limit = safeNumber(obj.limit_usd, null, 0);
+  const money = used !== null && limit !== null && limit > 0;
+  return {
+    percentage: pct,
+    resetsAt: ts > 0 ? new Date(ts * 1000) : null,
+    usedCredits: money ? Math.round(used * 100) : null,
+    monthlyLimit: money ? Math.round(limit * 100) : null,
+    currency: "USD",
+  };
+}
+
+const LINK_URL = /^https?:\/\/[\x21-\x7e]{1,2000}$/;
+
+export function parsePullRequest(obj) {
+  if (!obj || typeof obj !== "object") return null;
+  const number = safeNumber(obj.number, null, 1);
+  if (!Number.isInteger(number)) return null;
+  return {
+    number,
+    url: typeof obj.url === "string" && LINK_URL.test(obj.url) ? obj.url : null,
+    reviewState: safeString(obj.review_state, null),
+    kind: safeString(obj.kind, null),
+  };
+}
+
+export function parsePromptCache(obj) {
+  if (!obj || typeof obj !== "object") return null;
+  if (obj.caching_observed === false || typeof obj.warm !== "boolean") return null;
+  const ts = safeNumber(obj.expires_at, 0, 0);
+  return { warm: obj.warm, expiresAt: ts > 0 ? new Date(ts * 1000) : null };
+}

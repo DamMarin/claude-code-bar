@@ -37,10 +37,13 @@ export const SEPARATORS = {
   arrow: { glyph: "›", joiner: " › " },
 };
 
-export const FIRST_LINE = ["model", "effort", "context", "duration", "dir", "git", "cost", "lines", "update"];
+export const FIRST_LINE = [
+  "model", "effort", "fast", "thinking", "context", "cache", "duration", "api", "dir", "git", "worktree", "pr",
+  "cost", "lines", "session", "agent", "style", "vim", "update",
+];
 // Segments that stay hidden until --add turns them on, so new ones never change a bar that works
-export const OPT_IN = ["effort", "cost", "lines"];
-export const RATE_LIMITS = ["5h", "7d", "sonnet", "extra"];
+export const OPT_IN = ["effort", "fast", "thinking", "cache", "api", "worktree", "pr", "cost", "lines", "session", "agent", "style", "vim"];
+export const RATE_LIMITS = ["5h", "7d", "sonnet", "extra", "spend"];
 export const SEGMENTS = [...FIRST_LINE, ...RATE_LIMITS];
 
 export const BAR_WIDTH_MIN = 3;

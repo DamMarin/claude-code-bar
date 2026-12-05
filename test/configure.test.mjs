@@ -8,7 +8,7 @@ const press = (menu, ...keys) => keys.map((k) => (k === "S-Tab" ? menu.onKey("Ta
 const fresh = () => createMenu(cloneOptions(DEFAULT_OPTIONS), { version: "1.2.3" });
 
 test("opens on Segments with every segment shown", () => {
-  const text = plain(fresh().frame(80, 40));
+  const text = plain(fresh().frame(80, 60));
   assert.match(text, /^ █▀▀ █   ▄▀█ █ █ █▀▄ █▀▀ {3}█▀▀ █▀█ █▀▄ █▀▀ {3}██▀ ▄▀█ █▀█\n/);
   assert.match(text, /█▀▄ {2}1\.2\.3 +no changes/);
   assert.match(text, /1 Segments/);
@@ -18,9 +18,12 @@ test("opens on Segments with every segment shown", () => {
 
 test("hide a segment and move another", () => {
   const menu = fresh();
-  press(menu, ...Array(5).fill("ArrowDown"), " ");
+  press(menu, ...Array(9).fill("ArrowDown"), " ");
   press(menu, "ArrowDown", "m", "ArrowUp", "ArrowUp", "ArrowUp", "Enter");
-  assert.deepEqual(serializeOptions(menu.options()), ["--hide=dir", "--order=model,effort,git,context,duration,dir,cost,lines,update"]);
+  assert.deepEqual(serializeOptions(menu.options()), [
+    "--hide=dir",
+    "--order=model,effort,fast,thinking,context,cache,git,duration,api,dir,worktree,pr,cost,lines,session,agent,style,vim,update",
+  ]);
   assert.match(plain(menu.frame(80, 40)), /● 2 changes/);
 });
 
@@ -89,7 +92,7 @@ test("starts from the options in the current command", () => {
 });
 
 test("small terminals drop the logo before the preview", () => {
-  const rowsWithLogo = fresh().frame(80, 40).length;
+  const rowsWithLogo = fresh().frame(80, 60).length;
 
   const short = plain(fresh().frame(80, rowsWithLogo - 1));
   assert.doesNotMatch(short, /█▀▀/);
@@ -112,7 +115,7 @@ test("opt-in segments start hidden and are shown with space", () => {
   assert.deepEqual(serializeOptions(menu.options()), ["--add=effort"]);
   assert.match(plain(menu.frame(80, 40)), /┃ 🤖 Opus 4\.6 │ 🎚️ high │ 🧠/);
   press(menu, "r");
-  press(menu, ...Array(5).fill("ArrowDown"), " ", "ArrowDown", " ");
+  press(menu, ...Array(11).fill("ArrowDown"), " ", "ArrowDown", " ");
   assert.deepEqual(serializeOptions(menu.options()), ["--add=cost,lines"]);
   assert.match(plain(menu.frame(80, 40)), /┃ .* \$0\.42 │ \+156 −23/);
   press(menu, "r");
@@ -124,4 +127,36 @@ test("the Layout tab sets how context is counted", () => {
   press(menu, "4", "ArrowDown", "ArrowRight");
   assert.deepEqual(serializeOptions(menu.options()), ["--context=tokens"]);
   assert.match(plain(menu.frame(80, 40)), /🧠 60k\/200k/);
+});
+
+test("a list taller than the terminal scrolls with the focused row", () => {
+  const menu = fresh();
+  const top = plain(menu.frame(80, 24));
+  assert.equal(menu.frame(80, 24).length, 24);
+  assert.match(top, /▌ {4}Preset/);
+  assert.match(top, /↓ \d+ more/);
+  assert.doesNotMatch(top, /↑ \d+ more/);
+  assert.doesNotMatch(top, /Spend limit/);
+
+  press(menu, ...Array(12).fill("ArrowDown"));
+  const middle = plain(menu.frame(80, 24));
+  assert.equal(menu.frame(80, 24).length, 24);
+  assert.match(middle, /↑ \d+ more/);
+  assert.match(middle, /↓ \d+ more/);
+  assert.match(middle, /▌ ○ {2}Pull request/);
+
+  press(menu, ...Array(40).fill("ArrowDown"));
+  const bottom = plain(menu.frame(80, 24));
+  assert.match(bottom, /▌ ● {2}Spend limit/);
+  assert.doesNotMatch(bottom, /↓ \d+ more/);
+  assert.doesNotMatch(plain(menu.frame(80, 60)), /\d+ more/);
+});
+
+test("the preview wraps to the menu width instead of running off the screen", () => {
+  const menu = fresh();
+  press(menu, "ArrowRight");
+  assert.equal(menu.options().hidden.length, 0);
+  const preview = plain(menu.frame(80, 60)).split("\n").filter((line) => line.startsWith(" ┃"));
+  assert.ok(preview.length > 6);
+  for (const line of preview) assert.ok(Array.from(line).length <= 80, line);
 });
