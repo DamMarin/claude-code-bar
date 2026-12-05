@@ -9,6 +9,8 @@ so every release needs one.
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-05
+
 ### Added
 - A `pr` segment (`--add=pr`) shows the open pull request or GitLab merge request of the branch with its review state, e.g. `🔀 #8 approved`. It is a clickable link in terminals that support them.
 - A `cache` segment (`--add=cache`) shows when the prompt cache goes cold (`💾 until 14:30`, or `💾 4m left` with `--reset=countdown`) and `💾 cold` once it has, when the next message re-sends the conversation at full price.
@@ -87,6 +89,7 @@ First stable release. Display options (`--theme`, `--colors`, `--thresholds`, `-
 Extra usage shown with currency amounts. Earlier 0.0.x releases are listed on the
 [releases page](https://github.com/DamMarin/claude-code-bar/releases).
 
+[1.4.0]: https://github.com/DamMarin/claude-code-bar/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/DamMarin/claude-code-bar/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/DamMarin/claude-code-bar/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/DamMarin/claude-code-bar/compare/v1.0.0...v1.1.0
