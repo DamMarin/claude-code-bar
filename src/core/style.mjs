@@ -34,3 +34,7 @@ export function paint(style, text, underline = false) {
   if (style.color) codes.push(COLOR_CODES[style.color]);
   return codes.length ? `\x1b[${codes.join(";")}m${text}\x1b[0m` : text;
 }
+
+export function link(url, text) {
+  return `\x1b]8;;${url}\x1b\\${text}\x1b]8;;\x1b\\`;
+}

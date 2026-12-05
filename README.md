@@ -55,9 +55,13 @@ All in one clean status bar.
 * 5-hour & 7-day rate limits
 * Sonnet-specific usage tracking
 * Extra usage spend (e.g. `€15.60 / €85`) with currency from your account
+* Your spend limit behind a Claude apps gateway, when it sets one (`$314.12 / $500`)
 * Git branch, dirty indicator and commits ahead of / behind the upstream (`main* ⇡2⇣1`)
 * Context in tokens if you prefer (`46k/200k`)
 * Reasoning effort, session cost and lines changed, if you turn them on (`🎚️ high`, `$0.42`, `+156 −23`)
+* The branch's pull request with its review state, as a clickable link (`🔀 #8 approved`), and when the prompt cache goes cold (`💾 until 14:30`), if you turn them on
+* More about the session, if you turn it on: fast mode, thinking, API time, worktree, session name, agent, output style and vim mode
+* A bar that fits your terminal: a long first line wraps between segments and the limit bars get shorter, instead of being cut off
 * Session duration
 * Model name
 * Themes, bar styles and a one-line layout — pick them in an interactive menu
@@ -102,9 +106,9 @@ Your choices are stored as flags in the `statusLine` command, so you can also se
 | `--theme=<name>` | `default`, `colorblind`, `ocean`, `high-contrast`, `mono`, `none` |
 | `--colors=<role:color,…>` | Your own colors for `low`, `medium`, `high` and `accent`, from the 16 terminal colors |
 | `--thresholds=<m>,<h>` | Where colors switch to medium and high (default `50,80`) |
-| `--hide=<names>` | Hide `model`, `context`, `duration`, `dir`, `git`, `update`, `5h`, `7d`, `sonnet`, `extra` |
-| `--add=<names>` | Show segments that are off by default: `effort` (the reasoning effort level, e.g. `high`), `cost` (estimated session cost at API list prices, not what a subscription bills) and `lines` (lines added and removed) |
-| `--context=<view>` | `percent` (default), `tokens` (`46k/200k`) or `both` |
+| `--hide=<names>` | Hide `model`, `context`, `duration`, `dir`, `git`, `update`, `5h`, `7d`, `sonnet`, `extra`, `spend` |
+| `--add=<names>` | Show segments that are off by default (see the table below), e.g. `--add=effort,pr,cache` |
+| `--context=<view>` | `percent` (default, the share of the auto-compact window, as Claude Code reports it), `tokens` (`46k/200k`, against the whole window) or `both` (`23% (46k/200k)`, both against the whole window) |
 | `--order=<names>` | Order of the first line, e.g. `git,model,context` |
 | `--layout=compact` | Everything on one line, without bars |
 | `--bar=<style>` | `shade` ▓░, `block` █░, `line` ━─, `dots` ●○, `squares` ■□, `braille` ⣿⣀ |
@@ -114,6 +118,24 @@ Your choices are stored as flags in the `statusLine` command, so you can also se
 | `--reset=countdown` | `in 2h10m` instead of `resets 14:30` |
 | `--no-emoji` | Text labels instead of emoji |
 | `--no-color` | No colors. `NO_COLOR` is respected too |
+
+Segments for `--add`. Each one appears only when Claude Code reports something for it:
+
+| Name | Shows | Example |
+| --- | --- | --- |
+| `effort` | The reasoning effort level | `🎚️ high` |
+| `fast` | Fast mode, while it is on | `⚡ fast` |
+| `thinking` | Extended thinking, while it is on | `💭 thinking` |
+| `cache` | When the prompt cache goes cold, or that it already has. With `--reset=countdown` it shows the time left | `💾 until 14:30`, `💾 4m left`, `💾 cold` |
+| `api` | Time spent waiting for API responses | `📡 48s` |
+| `worktree` | The git worktree the session runs in | `🌳 my-feature` |
+| `pr` | The open pull request (or GitLab merge request) of the branch and its review state. It is a link in terminals that support them | `🔀 #8 approved` |
+| `cost` | Estimated session cost at API list prices, not what a subscription bills | `$0.42` |
+| `lines` | Lines added and removed | `+156 −23` |
+| `session` | The session name, from `/rename` or the title Claude Code gives it | `💬 fix-login` |
+| `agent` | The agent the session runs as | `🎭 reviewer` |
+| `style` | The output style, when it is not the default | `🎨 explanatory` |
+| `vim` | The vim mode, when vim mode is on | `NORMAL` |
 
 Options also work with `--install`, e.g. `claude-code-bar --install --theme=ocean`. Running `--install` again without options keeps the ones you have. See all options with `claude-code-bar --help`.
 
@@ -238,6 +260,7 @@ Package scanners such as [Socket](https://socket.dev/npm/package/claude-code-bar
 | --- | --- | --- |
 | Environment variables | `CLAUDE_CODE_OAUTH_TOKEN` | The login token for the usage API, when set (see [Network and credentials](#network-and-credentials)) |
 | | `NO_COLOR` | Turns colors off |
+| | `COLUMNS` | The terminal width Claude Code passes, so the bar wraps instead of being cut off |
 | | `PATH`, `PATHEXT` | `--install` checks that the statusLine program can be found |
 | Files it reads | `~/.claude/settings.json` | The statusLine to install or change, and the default model when Claude Code sends none |
 | | `~/.claude/.credentials.json` | The login token, when it is not in the keychain |

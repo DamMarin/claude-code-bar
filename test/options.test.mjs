@@ -1,11 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DEFAULT_OPTIONS, parseOptions, serializeOptions } from "../src/core/options.mjs";
+import { DEFAULT_OPTIONS, FIRST_LINE, OPT_IN, parseOptions, serializeOptions } from "../src/core/options.mjs";
+
+const SEGMENT_ORDER = [...FIRST_LINE, "5h", "7d", "sonnet", "extra", "spend"];
+const hiddenWith = (...keys) => SEGMENT_ORDER.filter((key) => OPT_IN.includes(key) || keys.includes(key));
 
 test("no flags gives the defaults", () => {
   const { options, errors } = parseOptions([]);
   assert.deepEqual(errors, []);
-  assert.deepEqual(options, { ...DEFAULT_OPTIONS, hidden: ["effort", "cost", "lines"], order: [...DEFAULT_OPTIONS.order] });
+  assert.deepEqual(options, { ...DEFAULT_OPTIONS, hidden: [...OPT_IN], order: [...DEFAULT_OPTIONS.order] });
   assert.deepEqual(serializeOptions(options), []);
 });
 
@@ -19,9 +22,9 @@ test("parses every display flag", () => {
   assert.equal(options.accent, "bright-cyan");
   assert.deepEqual([options.thMedium, options.thHigh], [60, 90]);
   assert.equal(options.emoji, false);
-  assert.deepEqual(options.hidden, ["effort", "dir", "cost", "lines", "sonnet"]);
+  assert.deepEqual(options.hidden, hiddenWith("dir", "sonnet"));
   assert.equal(options.layout, "compact");
-  assert.deepEqual(options.order, ["git", "model", "effort", "context", "duration", "dir", "cost", "lines", "update"]);
+  assert.deepEqual(options.order, ["git", "model", ...FIRST_LINE.filter((key) => key !== "git" && key !== "model")]);
   assert.equal(options.bar, "braille");
   assert.equal(options.barWidth, 12);
   assert.equal(options.sep, "dot");
@@ -59,14 +62,14 @@ test("reports bad flags and keeps the rest", () => {
   assert.match(errors[7], /unknown role "glow"/);
   assert.match(errors[8], /Unknown option: stray/);
   assert.equal(options.theme, "default");
-  assert.deepEqual(options.hidden, ["effort", "cost", "lines"]);
+  assert.deepEqual(options.hidden, [...OPT_IN]);
   assert.equal(options.bar, "dots");
 });
 
 test("serialize and parse round-trip", () => {
   const flags = [
     "--colors=low:cyan,medium:yellow,high:bright-red,accent:magenta", "--thresholds=40,85", "--no-emoji",
-    "--hide=update,extra", "--add=cost", "--layout=compact", "--order=dir,git,model,context,duration,cost,lines,update,effort",
+    "--hide=update,extra", "--add=cost", "--layout=compact", "--order=dir,git,model,context,duration,cost,lines,update,effort,fast,thinking,cache,api,worktree,pr,session,agent,style,vim",
     "--bar=line", "--bar-width=15", "--separator=slash", "--show=left", "--reset=countdown", "--context=both",
   ];
   const { options, errors } = parseOptions(flags);
@@ -75,17 +78,20 @@ test("serialize and parse round-trip", () => {
 });
 
 test("opt-in segments stay hidden until --add, in any flag order", () => {
-  assert.deepEqual(parseOptions(["--hide=dir"]).options.hidden, ["effort", "dir", "cost", "lines"]);
-  assert.deepEqual(parseOptions(["--add=lines", "--hide=dir"]).options.hidden, ["effort", "dir", "cost"]);
-  assert.deepEqual(parseOptions(["--hide=dir", "--add=cost,lines,effort"]).options.hidden, ["dir"]);
+  assert.deepEqual(parseOptions(["--hide=dir"]).options.hidden, hiddenWith("dir"));
+  assert.deepEqual(parseOptions(["--add=lines", "--hide=dir"]).options.hidden, hiddenWith("dir").filter((key) => key !== "lines"));
+  assert.deepEqual(parseOptions(["--hide=dir", `--add=${OPT_IN.join(",")}`]).options.hidden, ["dir"]);
   assert.deepEqual(serializeOptions(parseOptions(["--add=lines,cost,effort"]).options), ["--add=effort,cost,lines"]);
-  assert.match(parseOptions(["--add=dir"]).errors[0], /--add: unknown name "dir". Use: effort, cost, lines/);
+  assert.match(parseOptions(["--add=dir"]).errors[0], /--add: unknown name "dir". Use: effort, fast, thinking, cache, api, worktree, pr, cost, lines, session, agent, style, vim/);
   assert.match(parseOptions(["--context=words"]).errors[0], /--context: unknown value "words"/);
 });
 
 test("segments an order leaves out follow it in their default order", () => {
-  assert.deepEqual(parseOptions(["--order=git,model"]).options.order, ["git", "model", "effort", "context", "duration", "dir", "cost", "lines", "update"]);
-  // An order saved before effort existed keeps its segments where they were and puts effort last
+  assert.deepEqual(parseOptions(["--order=git,model"]).options.order.slice(0, 5), ["git", "model", "effort", "fast", "thinking"]);
+  // An order saved before a segment existed keeps its segments where they were and puts the new ones last
   const saved = "--order=model,context,duration,dir,git,cost,lines,update";
-  assert.deepEqual(parseOptions([saved]).options.order, ["model", "context", "duration", "dir", "git", "cost", "lines", "update", "effort"]);
+  assert.deepEqual(parseOptions([saved]).options.order, [
+    "model", "context", "duration", "dir", "git", "cost", "lines", "update",
+    "effort", "fast", "thinking", "cache", "api", "worktree", "pr", "session", "agent", "style", "vim",
+  ]);
 });

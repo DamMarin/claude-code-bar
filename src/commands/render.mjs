@@ -3,13 +3,13 @@ import { basename } from "node:path";
 import { DEFAULT_OPTIONS, RATE_LIMITS } from "../core/options.mjs";
 import { renderStatus } from "../core/status.mjs";
 import { stripControl } from "../core/sanitize.mjs";
-import { readStdin, parseRateLimit, safeNumber, safeString } from "../io/stdin.mjs";
+import { readStdin, parsePromptCache, parsePullRequest, parseRateLimit, parseSpendLimit, safeNumber, safeString } from "../io/stdin.mjs";
 import { getGitInfo } from "../io/git.mjs";
 import { readDefaultModel } from "../io/settings-file.mjs";
 import { fetchUsage, parseExtraUsage } from "../io/usage-api.mjs";
 import { getUpdateInfo, scheduleUpdateCheck } from "../io/update-check.mjs";
 
-// The segment that shows each rate limit window
+// The segment that shows each rate limit window the usage API knows
 const WINDOWS = { "5h": "fiveHour", "7d": "sevenDay", sonnet: "sevenDaySonnet", extra: "extraUsage" };
 
 /**
@@ -26,8 +26,9 @@ export async function loadRateLimits(data, hidden, { usage = fetchUsage } = {}) 
     sevenDay: parseRateLimit(sent.seven_day),
     sevenDaySonnet: parseRateLimit(sent.seven_day_sonnet),
     extraUsage: parseExtraUsage(sent.extra_usage),
+    spendLimit: parseSpendLimit(sent.spend_limit),
   };
-  const missing = RATE_LIMITS.filter((segment) => !hidden.has(segment) && !limits[WINDOWS[segment]]).map((segment) => WINDOWS[segment]);
+  const missing = RATE_LIMITS.filter((segment) => segment in WINDOWS && !hidden.has(segment) && !limits[WINDOWS[segment]]).map((segment) => WINDOWS[segment]);
   if (missing.length === 0) return limits;
 
   const oauth = await usage();
@@ -40,6 +41,16 @@ function readLines(cost) {
   const added = safeNumber(cost?.total_lines_added, null, 0);
   const removed = safeNumber(cost?.total_lines_removed, null, 0);
   return added === null && removed === null ? null : { added: added ?? 0, removed: removed ?? 0 };
+}
+
+const name = (value) => stripControl(safeString(value, "")) || null;
+
+const COLUMNS_MARGIN = 4;
+const COLUMNS_MIN = 24;
+
+function terminalColumns(value) {
+  const columns = Number.parseInt(value ?? "", 10);
+  return Number.isFinite(columns) && columns >= COLUMNS_MIN ? columns - COLUMNS_MARGIN : null;
 }
 
 export async function render(options = DEFAULT_OPTIONS) {
@@ -63,6 +74,16 @@ export async function render(options = DEFAULT_OPTIONS) {
       dir: stripControl(basename(cwd)),
       git: hidden.has("git") ? null : getGitInfo(cwd),
       update: hidden.has("update") ? null : stripControl(getUpdateInfo()?.latest ?? "") || null,
+      fast: data?.fast_mode === true,
+      thinking: data?.thinking?.enabled === true,
+      cache: parsePromptCache(data?.prompt_cache),
+      apiDurationMs: safeNumber(data?.cost?.total_api_duration_ms, null, 0),
+      worktree: name(data?.worktree?.name) ?? name(data?.workspace?.git_worktree),
+      session: name(data?.session_name),
+      agent: name(data?.agent?.name),
+      style: name(data?.output_style?.name),
+      vim: name(data?.vim?.mode),
+      pr: parsePullRequest(data?.pr),
       limits: {},
     };
 
@@ -74,13 +95,14 @@ export async function render(options = DEFAULT_OPTIONS) {
     // Print the first line before any network call, so a slow API never blanks the bar
     const compact = options.layout === "compact";
     const noColor = Boolean(process.env.NO_COLOR);
+    const columns = terminalColumns(process.env.COLUMNS);
     if (!compact) {
-      const { head } = renderStatus(status, options, { noColor });
+      const { head } = renderStatus(status, options, { noColor, columns });
       if (head) console.log(head);
     }
 
     status.limits = await loadRateLimits(data, hidden);
-    const { head, rows } = renderStatus(status, options, { noColor });
+    const { head, rows } = renderStatus(status, options, { noColor, columns });
     if (compact && head) console.log(head);
     for (const row of rows) console.log(row);
   } catch {
